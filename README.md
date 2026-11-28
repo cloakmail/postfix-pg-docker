@@ -4,7 +4,7 @@ A Postfix Docker image with PostgreSQL support. This image allows you to...
 
 1. Use Postgres-based alias lookups
 2. Configure Postfix via environment variables (as an alternative to config files)
-2. Forward Postfix logs to Postgres
+3. Forward Postfix logs to Postgres
 
 
 ## Example Usage
@@ -67,6 +67,19 @@ You can configure this image to push Postfix logs to a Postgres database through
 * `POSTGRES_LOG_PASSWORD`: The log database user's password
 
 > ⚠️ The table as specified in `POSTGRES_LOG_TABLE` needs to be created by you prior to starting the container. The table needs to contain at least the following two columns: `raw_log` (type `text` or `varchar`) and `created_at` (type `timestamp`). Optional fields can be added as desired.
+
+## Image Tags
+|Tag|Meaning|
+|---|---|
+|`latest`|Most recent build|
+|`3.11`, `3.11.8`, ...|Postfix minor / exact version|
+|`2026-11-30`, ...|Build date (kept for rollbacks)|
+
+## Keeping the Image Up to Date
+* The Postfix version is determined by the Alpine release in the `Dockerfile` (`FROM alpine:3.x`).
+* **Dependabot** opens a PR when a new Alpine release is out. CI builds the image and runs `test/smoke-test.sh` (Postgres alias lookups, logging to Postgres, SASL, `CONF_*` vars, service restarts). Merging the PR publishes the new image.
+* The image is **rebuilt weekly** to pick up Alpine security and Postfix patch releases.
+* To test locally: `docker build -t postfix-pg:test . && test/smoke-test.sh postfix-pg:test`
 
 ## Acknowledgements
 *This image is a slightly modified version of the postfix image found in [Jessie Frazelle's dockerfile collection](https://github.com/jessfraz/dockerfiles).*

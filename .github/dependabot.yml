@@ -1,0 +1,13 @@
+# Opens a PR when a new Alpine release (and with it a new Postfix) is out,
+# and when the GitHub Actions used in CI get new versions. The PR runs the
+# smoke test; merging it publishes the new image.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,14 +1,83 @@
 name: Build Image
+
 on:
+  push:
+    branches: [master]
+  pull_request:
+  # Weekly rebuild to pick up Alpine security/patch updates (incl. Postfix
+  # patch releases within the pinned Alpine branch).
   schedule:
-    - cron: '0 0 * * * '
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: dhet/postfix-pg
 
 jobs:
   build:
-    name: Build Image
+    name: Build, test and push
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # for the keepalive step below
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
-      - name: Build + Deploy
-        run: USER=${{ secrets.DOCKER_HUB_USER }} PASSWORD=${{ secrets.DOCKER_HUB_PASSWORD }} ./build_and_deploy.sh 
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          pull: true
+          no-cache: true
+          tags: postfix-pg:ci
+
+      - name: Smoke test
+        run: test/smoke-test.sh postfix-pg:ci
+
+      - name: Determine tags
+        id: meta
+        run: |
+          version=$(docker run --rm --entrypoint postconf postfix-pg:ci -dh mail_version)
+          echo "Postfix version: $version"
+          {
+            echo "version=$version"
+            echo "tags<<EOF"
+            echo "$IMAGE:latest"
+            echo "$IMAGE:$version"
+            echo "$IMAGE:${version%.*}"
+            echo "$IMAGE:$(date -u -I)"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USER }}
+          password: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+      - name: Push
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        run: |
+          while read -r tag; do
+            docker tag postfix-pg:ci "$tag"
+            docker push "$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"
+          echo "Pushed Postfix ${{ steps.meta.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # GitHub disables scheduled workflows after 60 days without commits,
+      # which is what silently stopped the old nightly build in 2022.
+      # Re-enabling the workflow via the API resets that timer.
+      - name: Keep schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build_image.yml/enable"

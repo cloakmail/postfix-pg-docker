@@ -17,8 +17,12 @@ echo "smtputf8_enable = no" >> /etc/postfix/main.cf
 [ -f /etc/service/postfix/run.config ] && source /etc/service/postfix/run.config
 
 # Transform CONF_ env vars into postfix confs
-# E.g. "CONF_MYDOMAIN=example.com" is applied to the main.cf file as as "mydomain=example.com"
-printenv | grep '^CONF_' | sed 's/^CONF_\(.*\)=\(.*\)/\L\1\E=\2/' | xargs postconf -e
+# E.g. "CONF_MYDOMAIN=example.com" is applied to the main.cf file as "mydomain=example.com".
+# Each setting is passed as a single argument, so values may contain spaces and '='.
+for var in $(compgen -e | grep '^CONF_'); do
+	name=${var#CONF_}
+	postconf -e "${name,,}=${!var}"
+done
 
 
 if [[ -n "$MAILNAME" ]]; then
@@ -88,4 +92,4 @@ if [[ -z "$cmd" ]]; then
 	exit 1
 fi
 
-"$cmd" -c /etc/postfix -d 2>&1
+exec "$cmd" -c /etc/postfix -d 2>&1
