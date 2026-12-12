@@ -1,6 +1,6 @@
 # The Alpine release determines the Postfix version (3.24 ships Postfix 3.11).
 # Dependabot opens a PR when a new Alpine release is available.
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN apk add --no-cache \
 	bash \
